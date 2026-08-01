@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../../app/router/route_names.dart';
+import '../../../../app/service_locator.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_radius.dart';
 import '../../../../app/theme/app_spacing.dart';
@@ -8,7 +11,6 @@ import '../../../devices/domain/entities/device_models.dart';
 import '../../../devices/domain/repositories/device_repository.dart';
 import '../../../devices/presentation/cubit/device_telemetry_cubit.dart';
 import '../../../devices/presentation/widgets/device_connection_badge.dart';
-import '../../../../app/service_locator.dart';
 
 /// A compact device card shown on the home dashboard.
 ///
@@ -65,14 +67,27 @@ class _DeviceSummaryCardBody extends StatelessWidget {
                 ),
               ],
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.large),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // ── Top row: name + badge ──────────────────────────────────
-            Row(
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: const BorderRadius.all(Radius.circular(AppRadius.large)),
+        child: InkWell(
+          borderRadius: const BorderRadius.all(
+            Radius.circular(AppRadius.large),
+          ),
+          onTap: () {
+            context.goNamed(
+              RouteNames.deviceDetail,
+              pathParameters: {'deviceId': device.id},
+            );
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.large),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // ── Top row: name + badge ──────────────────────────────────
+                Row(
+                  children: [
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -114,8 +129,10 @@ class _DeviceSummaryCardBody extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
+    ),
+  ),
+);
+}
 
   Color _transportColor(DeviceTransport transport) {
     return switch (transport) {

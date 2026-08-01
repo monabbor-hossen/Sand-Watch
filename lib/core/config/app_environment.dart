@@ -28,7 +28,7 @@ class AppEnvironment {
     return AppEnvironment(
       name: EnvironmentName.values.byName(environmentValue),
       backendType: BackendType.values.byName(backendValue),
-      demoMode: const bool.fromEnvironment('DEMO_MODE', defaultValue: false),
+      demoMode: const bool.fromEnvironment('DEMO_MODE', defaultValue: true),
       useFirebaseEmulators: const bool.fromEnvironment(
         'FIREBASE_EMULATORS',
         defaultValue: false,

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../app/router/route_names.dart';
 import '../../../../app/service_locator.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_radius.dart';
@@ -63,7 +65,10 @@ class _DeviceCardBody extends StatelessWidget {
             Radius.circular(AppRadius.large),
           ),
           onTap: () {
-            // TODO(Phase 4): navigate to DeviceDetailScreen
+            context.goNamed(
+              RouteNames.deviceDetail,
+              pathParameters: {'deviceId': device.id},
+            );
           },
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.large),

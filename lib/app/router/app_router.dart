@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/config/app_environment.dart';
 import '../../features/automation/presentation/automation_screen.dart';
+import '../../features/devices/presentation/device_detail_screen.dart';
 import '../../features/devices/presentation/devices_screen.dart';
 import '../../features/groups/presentation/groups_screen.dart';
 import '../../features/home/presentation/app_shell.dart';
@@ -39,8 +40,13 @@ GoRouter createAppRouter(AppEnvironment environment) {
                 name: RouteNames.devices,
                 builder: (context, state) => const DevicesScreen(),
                 routes: [
-                  // Phase 4: device detail route registered here.
-                  // GoRoute(path: 'device/:deviceId', ...)
+                  GoRoute(
+                    path: 'device/:deviceId',
+                    name: RouteNames.deviceDetail,
+                    builder: (context, state) => DeviceDetailScreen(
+                      deviceId: state.pathParameters['deviceId']!,
+                    ),
+                  ),
                 ],
               ),
             ],
