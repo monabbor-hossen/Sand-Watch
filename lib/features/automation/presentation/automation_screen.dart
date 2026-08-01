@@ -205,8 +205,13 @@ class _AutomationCard extends StatelessWidget {
             ),
             Switch(
               value: automation.isEnabled,
-              onChanged: (_) {
-                // TODO(Phase 8): toggle via AutomationListCubit
+              activeThumbColor: AppColors.primary,
+              onChanged: (val) async {
+                final repo = sl<AutomationRepository>();
+                await repo.setEnabled(
+                  automationId: automation.id,
+                  enabled: val,
+                );
               },
             ),
           ],
@@ -245,9 +250,7 @@ class _NewAutomationButton extends StatelessWidget {
           borderRadius: const BorderRadius.all(
             Radius.circular(AppRadius.medium),
           ),
-          onTap: () {
-            // TODO(Phase 8): open create automation sheet
-          },
+          onTap: () => _showCreateAutomationSheet(context),
           child: const Padding(
             padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Row(
@@ -265,6 +268,129 @@ class _NewAutomationButton extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showCreateAutomationSheet(BuildContext context) {
+    final nameCtrl = TextEditingController();
+    TimeOfDay selectedTime = const TimeOfDay(hour: 20, minute: 0);
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.backgroundElevated,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.large)),
+      ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (ctx, setState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.large,
+            AppSpacing.large,
+            AppSpacing.large,
+            MediaQuery.of(sheetContext).viewInsets.bottom + AppSpacing.large,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Create Automation Rule',
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  color: AppColors.textPrimary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.medium),
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Automation Name',
+                  hintText: 'e.g. Evening Work Timer',
+                ),
+              ),
+              const SizedBox(height: AppSpacing.medium),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Schedule Time',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                  ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.access_time_rounded, color: AppColors.primary, size: 18),
+                    label: Text(
+                      selectedTime.format(context),
+                      style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold),
+                    ),
+                    onPressed: () async {
+                      final picked = await showTimePicker(
+                        context: context,
+                        initialTime: selectedTime,
+                      );
+                      if (picked != null) {
+                        setState(() => selectedTime = picked);
+                      }
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.large),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.black,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadius.medium),
+                    ),
+                  ),
+                  onPressed: () async {
+                    final name = nameCtrl.text.trim();
+                    if (name.isEmpty) return;
+
+                    final repo = sl<AutomationRepository>();
+                    final authCubit = context.read<AuthCubit>();
+                    final userId = authCubit.state is AuthAuthenticated
+                        ? (authCubit.state as AuthAuthenticated).user.id
+                        : 'guest_local_user';
+
+                    await repo.createAutomation(
+                      userId: userId,
+                      name: name,
+                      trigger: ScheduleTrigger(
+                        time: (hour: selectedTime.hour, minute: selectedTime.minute),
+                      ),
+                      actions: const [
+                        StartTimerAction(durationSeconds: 25 * 60),
+                      ],
+                      target: const AutomationTarget(),
+                    );
+
+                    if (context.mounted) {
+                      Navigator.pop(sheetContext);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Automation created!'),
+                          backgroundColor: AppColors.statusOnline,
+                        ),
+                      );
+                    }
+                  },
+                  child: const Text(
+                    'Save Automation',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
