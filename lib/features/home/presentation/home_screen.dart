@@ -64,8 +64,9 @@ class HomeScreen extends ConsumerWidget {
               final offlineDevices = devices
                   .where((d) => d.preferredTransport == DeviceTransport.none)
                   .toList();
-              if (offlineDevices.isEmpty)
+              if (offlineDevices.isEmpty) {
                 return const SliverToBoxAdapter(child: SizedBox.shrink());
+              }
               return SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -119,8 +120,9 @@ class HomeScreen extends ConsumerWidget {
           // ── Device cards ─────────────────────────────────────────────────
           devicesAsync.when(
             data: (devices) {
-              if (devices.isEmpty)
+              if (devices.isEmpty) {
                 return const SliverToBoxAdapter(child: _EmptyDeviceState());
+              }
               return SliverPadding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.large,

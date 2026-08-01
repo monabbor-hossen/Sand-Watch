@@ -23,6 +23,7 @@ abstract final class DeviceCommandSerializer {
       'executed' => CommandStatus.executed,
       'failed' => CommandStatus.failed,
       'timed_out' => CommandStatus.timedOut,
+      'cancelled' => CommandStatus.cancelled,
       _ => throw FormatException('Unknown command status: $rawStatus'),
     };
 

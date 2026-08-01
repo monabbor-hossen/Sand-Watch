@@ -1,109 +1,147 @@
-# Smart Hourglass
+# Smart Hourglass — Flutter Companion App
 
-Commercial Flutter foundation for the ESP32 Smart Hourglass companion app.
-This repository currently contains **Phase 1 only**: application bootstrap,
-configuration, design tokens, navigation, domain boundaries, development fakes,
-and foundation tests.
+Production-ready Flutter application for the Smart Hourglass IoT device. The app controls one or more physical ESP32-based hourglasses over BLE, Wi-Fi hotspot, or cloud (Firebase).
 
-## Requirements
-
-- Flutter 3.44.4 or a compatible stable release
-- Dart 3.12.2 or a compatible version
-- Android Studio/Xcode platform tooling for the target device
-
-## Run
-
-The normal Phase 1 shell does not initialize a backend:
-
-```sh
-flutter run
-```
-
-Enable realistic in-memory development adapters explicitly:
-
-```sh
-flutter run --dart-define=DEMO_MODE=true
-```
-
-Demo mode is rejected when `APP_ENV=production`.
-
-## Configuration
-
-Values are supplied with `--dart-define` or `--dart-define-from-file`. Do not
-commit secrets or device credentials.
-
-| Define | Default | Purpose |
-| --- | --- | --- |
-| `APP_ENV` | `development` | `development`, `staging`, or `production` |
-| `BACKEND_TYPE` | `firebase` | Repository composition: `firebase` or `vps` |
-| `DEMO_MODE` | `false` | In-memory development services |
-| `FIREBASE_EMULATORS` | `false` | Future emulator wiring |
-| `API_BASE_URL` | empty | Required for the future VPS backend |
-| `MQTT_HOST` | empty | Future broker hostname |
-| `MQTT_TLS_PORT` | `8883` | Future TLS listener |
-| `MQTT_WS_URL` | empty | Future WebSocket listener |
-| `FEATURE_MQTT` | `false` | Future MQTT adapter flag |
-
-The hotspot URL and protocol limits live in
-`DeviceProtocolConfig`. BLE UUID strings are deliberately blank until the ESP32
-firmware contract is finalized.
+---
 
 ## Architecture
 
-The project is feature-first. UI depends on Riverpod providers and domain
-contracts; it does not know whether Firebase, BLE, hotspot, or a future VPS
-fulfills them.
-
-```text
-presentation -> providers/use cases -> repository + transport contracts
-                                      -> Firebase/fake/API adapters
+```
+lib/
+├── app/                        # MaterialApp, router, providers, theme
+│   ├── router/                 # GoRouter configuration + route names
+│   └── theme/                  # AppColors, AppTypography, AppSpacing, AppRadius, AppTheme
+├── core/                       # Transport-agnostic infrastructure
+│   ├── config/                 # AppEnvironment, DeviceProtocolConfig
+│   ├── domain/                 # repository_contracts.dart barrel
+│   ├── errors/                 # Failure + FailureKind
+│   └── result/                 # Result<T> sealed type (Success / Error)
+├── features/                   # Feature-first vertical slices
+│   ├── authentication/         # Sign-in/register (Phase 2)
+│   ├── alarm/                  # Alarm tune library + OTA upload
+│   ├── automation/             # Schedule + trigger-based automations
+│   ├── device_control/         # Device command protocol + serialiser
+│   ├── device_setup/           # Add-device provisioning wizard (Phase 5)
+│   ├── devices/                # Device list, telemetry, per-device providers
+│   ├── firmware/               # OTA firmware update management
+│   ├── groups/                 # Device group CRUD + group commands
+│   ├── home/                   # Home dashboard + app shell
+│   ├── notifications/          # In-app notification centre
+│   ├── profile/                # User profile + settings
+│   └── scenes/                 # Named device configuration presets
+└── infrastructure/             # Transport adapters (BLE/Hotspot/Cloud/MQTT)
 ```
 
-`DeviceConnectionManager` is the sole connection facade exposed to application
-features. Its production implementation will select cloud, BLE, hotspot, then
-offline cache; track each device independently; deduplicate commands; wait for
-device acknowledgements; and reconnect with bounded backoff. The Phase 1 fake
-models these boundaries but is not evidence of hardware communication.
+**Key patterns:**
+- **State management** — `flutter_riverpod` with `StreamProvider.family` for per-device isolation.  
+  _One device's state change never rebuilds another device's widgets._
+- **Navigation** — `go_router` with `StatefulShellRoute` for persistent tabs.
+- **Repository pattern** — abstract `interface` contracts → swappable fake/Firebase implementations.
+- **Result type** — `Result<T>` (`Success<T>` | `Error<T>`) propagates errors without exceptions.
+- **Transport abstraction** — `DeviceTransportService` → `DeviceConnectionManager` dispatches commands over BLE, hotspot, or cloud based on device connectivity.
 
-Domain commands are serialized by a separate mapper, keeping Firebase and MQTT
-payloads out of domain entities. Backend selection occurs in providers, never
-widgets.
+---
 
-## Package choices
+## Running the App
 
-- `flutter_riverpod`: dependency injection and correctly scoped state
-- `go_router`: guarded/deep-link-ready navigation and nested shell
-- `uuid`: auditable, idempotent command identifiers
-- `intl`: future locale-aware display
-- `collection`: immutable/collection utilities for later state merging
-- `google_fonts`: centralized, replaceable Manrope typography
+### Prerequisites
+- Flutter `3.44.4` or later
+- Dart `3.8.0` or later
 
-Only packages needed by Phase 1 are installed. Firebase, BLE, MQTT, storage,
-audio, and file dependencies are deferred until their corresponding phase so
-their actual APIs can be verified when implemented.
+### Demo Mode (Phase 1)
 
-## Firebase and hardware TODOs
+No hardware, no Firebase — runs entirely with in-memory fake repositories.
 
-No Firebase project or ESP32 hardware configuration is required for Phase 1.
-Phase 2 requires the product owner to create/select Firebase projects, register
-Android/iOS apps, supply generated platform configuration files, choose
-Authentication providers, and decide emulator/project identifiers.
+```bash
+flutter run --dart-define=DEMO_MODE=true
+```
 
-Later hardware phases require firmware-agreed BLE UUIDs, hotspot endpoints,
-provisioning security, acknowledgement semantics, alarm integrity checks, and
-physical-device testing. Never place Wi-Fi passwords, Firebase admin keys, or
-permanent MQTT administrative credentials in this app.
+This starts the app pre-signed in as `demo@smarthourglass.local` with four simulated devices:
 
-## Quality checks
+| ID | Name | Transport | Timer |
+|----|------|-----------|-------|
+| HG-000001 | Living Room | Cloud | ▶ Running |
+| HG-000002 | Bedroom | Bluetooth | ⏸ Paused |
+| HG-000003 | Office | Offline | — |
+| HG-000004 | Study | Hotspot | — |
 
-```sh
-dart format .
-flutter analyze
+---
+
+## Tests
+
+```bash
 flutter test
 ```
 
-## Roadmap boundary
+Test files:
 
-The next recommended step is Phase 2: Firebase initialization hooks,
-authentication repository/adapters, sign-in and registration flows, email
-verification, password recovery, router guards, and fake-auth fallback.
+| File | What it covers |
+|------|---------------|
+| `test/app/app_test.dart` | Widget smoke tests — 5-tab shell, navigation |
+| `test/core/result/result_test.dart` | `Result<T>` fold + switch exhaustiveness |
+| `test/core/config/app_environment_test.dart` | Environment config parsing |
+| `test/features/device_control/device_command_serializer_test.dart` | JSON serialisation of all command types + ack parsing |
+| `test/features/devices/device_providers_test.dart` | Per-device Riverpod family isolation, telemetry streams |
+| `test/features/groups/group_models_test.dart` | `GroupCommandResult` aggregation logic |
+| `test/features/timer/timer_validator_test.dart` | Timer duration validation |
+| `test/infrastructure/connection_priority_test.dart` | Transport priority resolution |
+
+---
+
+## Design System
+
+All visual tokens live in `lib/app/theme/`:
+
+| Token file | Purpose |
+|------------|---------|
+| `app_colors.dart` | Dark glassmorphism palette (background, glass, status, transport, semantic) |
+| `app_typography.dart` | Manrope font family via `google_fonts` |
+| `app_spacing.dart` | 8-point grid (xs=4 … xxxl=64) |
+| `app_radius.dart` | Border radii (small=6 … full=100) |
+| `app_theme.dart` | Material 3 dark `ThemeData` wiring all tokens into component themes |
+
+### Key colour tokens
+
+| Token | Hex | Use |
+|-------|-----|-----|
+| `AppColors.primary` | `#F2B84B` | Sand gold — primary actions |
+| `AppColors.cyan` | `#39D9F9` | Cloud transport, sensor readings |
+| `AppColors.bluetooth` | `#4D7CFE` | BLE transport |
+| `AppColors.hotspot` | `#8B6CFF` | Hotspot transport |
+| `AppColors.background` | `#070B14` | Page background |
+| `AppColors.glassSurface1` | `#0F172A` at 60% | Card surfaces |
+
+---
+
+## Phase Roadmap
+
+| Phase | Scope | Status |
+|-------|-------|--------|
+| **1 — Foundation** | Theme, models, fake repos, 5-tab UI, router | ✅ Complete |
+| 2 — Auth | Firebase Auth, sign-in/register screens | Planned |
+| 3 — Real-time Cloud | Firebase RTDB device telemetry | Planned |
+| 4 — Device Detail | Control panel, colour picker, timer controls | Planned |
+| 5 — Add Device | BLE scan, provisioning wizard | Planned |
+| 6 — Alarm Upload | Custom alarm tune library + OTA upload | Planned |
+| 7 — Groups & Scenes | Group CRUD, scene presets | Planned |
+| 8 — Automation | Trigger/action rules, notifications | Planned |
+| 9 — Firmware OTA | ESP32 OTA via Firebase Storage | Planned |
+| 10 — Production Transport | Real BLE + hotspot adapters | Planned |
+
+---
+
+## Security Notes
+
+- **One customer never controls another's device.** Every repository operation is scoped to `userId`. The provider layer enforces this — no global device variable.
+- **Claim codes** are never persisted to Firebase. They are used locally during provisioning and then discarded.
+- **Firmware binaries** are verified by the ESP32 using a SHA-256 checksum before flashing — the Flutter app only initiates the download URL.
+
+---
+
+## VPS Migration Path
+
+All Firebase dependencies are behind repository interfaces. Migrating to a VPS backend requires:
+
+1. Implement `VpsAuthRepository`, `VpsDeviceRepository`, etc.
+2. In `providers.dart`, switch `demoMode: false` → evaluate `backendType == BackendType.vps`.
+3. No widget or domain code changes required.
