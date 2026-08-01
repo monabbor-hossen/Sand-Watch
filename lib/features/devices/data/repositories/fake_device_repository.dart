@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../../../core/errors/failure.dart';
 import '../../../../core/result/result.dart';
 import '../../domain/entities/device_models.dart';
@@ -62,17 +64,25 @@ class FakeDeviceRepository implements DeviceRepository {
 
   @override
   Stream<DeviceTelemetry> watchTelemetry(String deviceId) {
-    return Stream.periodic(const Duration(seconds: 2), (tick) {
+    // Use a StreamController so we can emit an initial value synchronously and
+    // then schedule periodic updates. This pattern ensures:
+    // 1. The first event is available immediately (no 2s wait in tests).
+    // 2. The periodic Timer is stored and cancelled on StreamSubscription.cancel(),
+    //    preventing pending-timer leaks in Flutter widget tests.
+    late StreamController<DeviceTelemetry> controller;
+    Timer? timer;
+    var tick = 0;
+
+    DeviceTelemetry buildTelemetry(int t) {
       final isOffline = deviceId == 'HG-000003';
       final isRunning = deviceId == 'HG-000001';
       final isPaused = deviceId == 'HG-000002';
-
       return DeviceTelemetry(
         deviceId: deviceId,
-        temperatureCelsius: 23.4 + ((tick % 5) * 0.1),
-        humidityPercent: 48.0 + (tick % 3),
+        temperatureCelsius: 23.4 + ((t % 5) * 0.1),
+        humidityPercent: 48.0 + (t % 3),
         orientation: isOffline ? 'Unknown' : 'Upright',
-        signalStrength: isOffline ? 0 : -52 - (tick % 4),
+        signalStrength: isOffline ? 0 : -52 - (t % 4),
         timer: DeviceTimerState(
           status: isRunning
               ? DeviceTimerStatus.running
@@ -81,18 +91,37 @@ class FakeDeviceRepository implements DeviceRepository {
               : DeviceTimerStatus.idle,
           configuredDuration: const Duration(minutes: 10),
           remaining: isRunning
-              ? Duration(seconds: 504 - (tick % 120))
+              ? Duration(seconds: 504 - (t % 120))
               : isPaused
               ? const Duration(minutes: 3, seconds: 42)
               : const Duration(minutes: 10),
           expectedCompletionAt: isRunning
-              ? DateTime.now().add(Duration(seconds: 504 - (tick % 120)))
+              ? DateTime.now().add(Duration(seconds: 504 - (t % 120)))
               : null,
         ),
         measuredAt: DateTime.now(),
         isCached: isOffline,
       );
-    }).asBroadcastStream();
+    }
+
+    controller = StreamController<DeviceTelemetry>(
+      onListen: () {
+        // Emit tick 0 immediately so tests don't have to wait for the timer.
+        controller.add(buildTelemetry(tick++));
+        timer = Timer.periodic(const Duration(seconds: 2), (_) {
+          if (!controller.isClosed) {
+            controller.add(buildTelemetry(tick++));
+          }
+        });
+      },
+      onCancel: () {
+        timer?.cancel();
+        timer = null;
+        controller.close();
+      },
+    );
+
+    return controller.stream;
   }
 
   @override

@@ -1,26 +1,45 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../app/service_locator.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_radius.dart';
 import '../../../../app/theme/app_spacing.dart';
 import '../../domain/entities/device_models.dart';
-import '../providers/device_providers.dart';
+import '../../domain/repositories/device_repository.dart';
+import '../cubit/device_telemetry_cubit.dart';
 import 'device_connection_badge.dart';
 
 /// Full device card for the Devices tab.
 ///
-/// Each card subscribes to its own telemetry and connection streams via
-/// family providers — no cross-device state contamination.
-class DeviceCard extends ConsumerWidget {
+/// Wraps itself in a [BlocProvider<DeviceTelemetryCubit>] keyed to [device.id]
+/// so each card owns an independent stream — no cross-device state contamination.
+class DeviceCard extends StatelessWidget {
   const DeviceCard({required this.device, super.key});
 
   final HourglassDevice device;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final telemetryAsync = ref.watch(deviceTelemetryProvider(device.id));
+  Widget build(BuildContext context) {
+    return BlocProvider<DeviceTelemetryCubit>(
+      key: ValueKey(device.id),
+      create: (_) => DeviceTelemetryCubit(
+        deviceId: device.id,
+        deviceRepository: sl<DeviceRepository>(),
+      ),
+      child: _DeviceCardBody(device: device),
+    );
+  }
+}
+
+class _DeviceCardBody extends StatelessWidget {
+  const _DeviceCardBody({required this.device});
+
+  final HourglassDevice device;
+
+  @override
+  Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final isOffline = device.preferredTransport == DeviceTransport.none;
 
@@ -31,9 +50,9 @@ class DeviceCard extends ConsumerWidget {
         border: Border.all(
           color: isOffline
               ? AppColors.glassBorder
-              : _transportColor(
-                  device.preferredTransport,
-                ).withValues(alpha: 0.3),
+              : _transportColor(device.preferredTransport).withValues(
+                  alpha: 0.3,
+                ),
         ),
       ),
       child: Material(
@@ -77,7 +96,9 @@ class DeviceCard extends ConsumerWidget {
                         ],
                       ),
                     ),
-                    DeviceConnectionBadge(transport: device.preferredTransport),
+                    DeviceConnectionBadge(
+                      transport: device.preferredTransport,
+                    ),
                   ],
                 ),
 
@@ -87,10 +108,12 @@ class DeviceCard extends ConsumerWidget {
                 if (isOffline)
                   _OfflineRow(device: device)
                 else
-                  telemetryAsync.when(
-                    data: (t) => _LiveTelemetryRow(telemetry: t),
-                    loading: () => const _TelemetryPlaceholder(),
-                    error: (_, _) => const _TelemetryPlaceholder(),
+                  BlocBuilder<DeviceTelemetryCubit, DeviceTelemetryState>(
+                    builder: (context, state) => switch (state) {
+                      DeviceTelemetryLoaded(:final telemetry) =>
+                        _LiveTelemetryRow(telemetry: telemetry),
+                      _ => const _TelemetryPlaceholder(),
+                    },
                   ),
               ],
             ),
@@ -225,7 +248,9 @@ class _OfflineRow extends StatelessWidget {
         const SizedBox(width: AppSpacing.xs),
         Text(
           'Last seen $ago',
-          style: textTheme.bodySmall?.copyWith(color: AppColors.statusOffline),
+          style: textTheme.bodySmall?.copyWith(
+            color: AppColors.statusOffline,
+          ),
         ),
       ],
     );

@@ -1,22 +1,42 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../app/service_locator.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_radius.dart';
 import '../../../app/theme/app_spacing.dart';
+import '../../authentication/presentation/cubit/auth_cubit.dart';
 import '../domain/entities/device_models.dart';
-import 'providers/device_providers.dart';
+import '../domain/repositories/device_repository.dart';
+import '../presentation/cubit/device_list_cubit.dart';
 import 'widgets/device_card.dart';
 
 /// Devices tab — full device list with search, filter, and connection badges.
-class DevicesScreen extends ConsumerStatefulWidget {
+///
+/// Provides its own [DeviceListCubit] at screen level.
+class DevicesScreen extends StatelessWidget {
   const DevicesScreen({super.key});
 
   @override
-  ConsumerState<DevicesScreen> createState() => _DevicesScreenState();
+  Widget build(BuildContext context) {
+    return BlocProvider<DeviceListCubit>(
+      create: (ctx) => DeviceListCubit(
+        deviceRepository: sl<DeviceRepository>(),
+        authCubit: ctx.read<AuthCubit>(),
+      ),
+      child: const _DevicesScreenContent(),
+    );
+  }
 }
 
-class _DevicesScreenState extends ConsumerState<DevicesScreen> {
+class _DevicesScreenContent extends StatefulWidget {
+  const _DevicesScreenContent();
+
+  @override
+  State<_DevicesScreenContent> createState() => _DevicesScreenContentState();
+}
+
+class _DevicesScreenContentState extends State<_DevicesScreenContent> {
   final _searchController = TextEditingController();
   String _searchQuery = '';
   DeviceTransport? _filterTransport;
@@ -29,7 +49,6 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final devicesAsync = ref.watch(deviceListProvider);
     final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
@@ -67,7 +86,9 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
           // ── Search bar ────────────────────────────────────────────────
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.large),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.large,
+              ),
               child: TextField(
                 controller: _searchController,
                 onChanged: (value) =>
@@ -124,9 +145,8 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
                           label: _transportLabel(t),
                           isSelected: _filterTransport == t,
                           onSelected: (_) => setState(
-                            () => _filterTransport = _filterTransport == t
-                                ? null
-                                : t,
+                            () => _filterTransport =
+                                _filterTransport == t ? null : t,
                           ),
                         ),
                       ),
@@ -138,63 +158,67 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
           ),
 
           // ── Device list ───────────────────────────────────────────────
-          devicesAsync.when(
-            data: (devices) {
-              final filtered = devices.where((d) {
-                final matchesSearch =
-                    _searchQuery.isEmpty ||
-                    d.name.toLowerCase().contains(_searchQuery) ||
-                    (d.roomName?.toLowerCase().contains(_searchQuery) ?? false);
-                final matchesFilter =
-                    _filterTransport == null ||
-                    d.preferredTransport == _filterTransport;
-                return matchesSearch && matchesFilter;
-              }).toList();
-
-              if (filtered.isEmpty) {
-                return const SliverFillRemaining(child: _DevicesEmptyState());
-              }
-
-              return SliverPadding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.large,
-                  AppSpacing.large,
-                  AppSpacing.large,
-                  0,
+          BlocBuilder<DeviceListCubit, DeviceListState>(
+            builder: (context, state) => switch (state) {
+              DeviceListLoaded(:final devices) => _buildDeviceList(devices),
+              DeviceListLoading() || DeviceListInitial() => SliverList.builder(
+                itemCount: 4,
+                itemBuilder: (_, _) => const Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpacing.large,
+                    AppSpacing.large,
+                    AppSpacing.large,
+                    0,
+                  ),
+                  child: _DeviceCardShimmer(),
                 ),
-                sliver: SliverList.separated(
-                  itemCount: filtered.length,
-                  separatorBuilder: (_, _) =>
-                      const SizedBox(height: AppSpacing.medium),
-                  itemBuilder: (_, i) => DeviceCard(device: filtered[i]),
+              ),
+              DeviceListError(:final message) => SliverFillRemaining(
+                child: Center(
+                  child: Text(
+                    'Failed to load devices.\n$message',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: AppColors.textMuted),
+                  ),
                 ),
-              );
+              ),
             },
-            loading: () => SliverList.builder(
-              itemCount: 4,
-              itemBuilder: (_, _) => const Padding(
-                padding: EdgeInsets.fromLTRB(
-                  AppSpacing.large,
-                  AppSpacing.large,
-                  AppSpacing.large,
-                  0,
-                ),
-                child: _DeviceCardShimmer(),
-              ),
-            ),
-            error: (e, _) => SliverFillRemaining(
-              child: Center(
-                child: Text(
-                  'Failed to load devices.\n$e',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: AppColors.textMuted),
-                ),
-              ),
-            ),
           ),
 
           const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xxxl)),
         ],
+      ),
+    );
+  }
+
+  Widget _buildDeviceList(List<HourglassDevice> devices) {
+    final filtered = devices.where((d) {
+      final matchesSearch =
+          _searchQuery.isEmpty ||
+          d.name.toLowerCase().contains(_searchQuery) ||
+          (d.roomName?.toLowerCase().contains(_searchQuery) ?? false);
+      final matchesFilter =
+          _filterTransport == null ||
+          d.preferredTransport == _filterTransport;
+      return matchesSearch && matchesFilter;
+    }).toList();
+
+    if (filtered.isEmpty) {
+      return const SliverFillRemaining(child: _DevicesEmptyState());
+    }
+
+    return SliverPadding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.large,
+        AppSpacing.large,
+        AppSpacing.large,
+        0,
+      ),
+      sliver: SliverList.separated(
+        itemCount: filtered.length,
+        separatorBuilder: (_, _) =>
+            const SizedBox(height: AppSpacing.medium),
+        itemBuilder: (_, i) => DeviceCard(device: filtered[i]),
       ),
     );
   }

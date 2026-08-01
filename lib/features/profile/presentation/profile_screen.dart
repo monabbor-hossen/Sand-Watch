@@ -1,21 +1,39 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../app/providers.dart';
+import '../../../app/service_locator.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_radius.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../authentication/domain/entities/app_user.dart';
-import '../../devices/presentation/providers/device_providers.dart';
+import '../../authentication/domain/repositories/auth_repository.dart';
+import '../../authentication/presentation/cubit/auth_cubit.dart';
+import '../../devices/domain/repositories/device_repository.dart';
+import '../../devices/presentation/cubit/device_list_cubit.dart';
 
 /// Profile tab — account info, device summary, and settings stubs.
-class ProfileScreen extends ConsumerWidget {
+///
+/// Provides its own [DeviceListCubit] for the device count stat.
+class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final userAsync = ref.watch(currentUserProvider);
-    final devicesAsync = ref.watch(deviceListProvider);
+  Widget build(BuildContext context) {
+    return BlocProvider<DeviceListCubit>(
+      create: (ctx) => DeviceListCubit(
+        deviceRepository: sl<DeviceRepository>(),
+        authCubit: ctx.read<AuthCubit>(),
+      ),
+      child: const _ProfileScreenBody(),
+    );
+  }
+}
+
+class _ProfileScreenBody extends StatelessWidget {
+  const _ProfileScreenBody();
+
+  @override
+  Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
@@ -45,13 +63,15 @@ class ProfileScreen extends ConsumerWidget {
           // ── User card ────────────────────────────────────────────────
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.large),
-              child: userAsync.when(
-                data: (user) => user != null
-                    ? _UserCard(user: user)
-                    : const _SignedOutCard(),
-                loading: () => const _UserCardShimmer(),
-                error: (_, _) => const _SignedOutCard(),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.large,
+              ),
+              child: BlocBuilder<AuthCubit, AuthState>(
+                builder: (context, state) => switch (state) {
+                  AuthAuthenticated(:final user) => _UserCard(user: user),
+                  AuthInitial() => const _UserCardShimmer(),
+                  _ => const _SignedOutCard(),
+                },
               ),
             ),
           ),
@@ -61,12 +81,17 @@ class ProfileScreen extends ConsumerWidget {
           // ── Device count ─────────────────────────────────────────────
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.large),
-              child: devicesAsync.when(
-                data: (devices) =>
-                    _StatRow(label: 'My Devices', value: '${devices.length}'),
-                loading: () => const SizedBox.shrink(),
-                error: (_, _) => const SizedBox.shrink(),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.large,
+              ),
+              child: BlocBuilder<DeviceListCubit, DeviceListState>(
+                builder: (context, state) => switch (state) {
+                  DeviceListLoaded(:final devices) => _StatRow(
+                    label: 'My Devices',
+                    value: '${devices.length}',
+                  ),
+                  _ => const SizedBox.shrink(),
+                },
               ),
             ),
           ),
@@ -84,23 +109,17 @@ class ProfileScreen extends ConsumerWidget {
                     _SettingsRow(
                       icon: Icons.notifications_outlined,
                       label: 'Notifications',
-                      onTap: () {
-                        /* TODO Phase 8 */
-                      },
+                      onTap: () {/* TODO Phase 8 */},
                     ),
                     _SettingsRow(
                       icon: Icons.security_rounded,
                       label: 'Security',
-                      onTap: () {
-                        /* TODO */
-                      },
+                      onTap: () {/* TODO */},
                     ),
                     _SettingsRow(
                       icon: Icons.privacy_tip_outlined,
                       label: 'Privacy',
-                      onTap: () {
-                        /* TODO */
-                      },
+                      onTap: () {/* TODO */},
                     ),
                   ],
                 ),
@@ -111,16 +130,12 @@ class ProfileScreen extends ConsumerWidget {
                     _SettingsRow(
                       icon: Icons.help_outline_rounded,
                       label: 'Help & Support',
-                      onTap: () {
-                        /* TODO */
-                      },
+                      onTap: () {/* TODO */},
                     ),
                     _SettingsRow(
                       icon: Icons.info_outline_rounded,
                       label: 'About Smart Hourglass',
-                      onTap: () {
-                        /* TODO */
-                      },
+                      onTap: () {/* TODO */},
                     ),
                   ],
                 ),
@@ -132,9 +147,7 @@ class ProfileScreen extends ConsumerWidget {
                       icon: Icons.logout_rounded,
                       label: 'Sign Out',
                       labelColor: AppColors.statusError,
-                      onTap: () async {
-                        await ref.read(authRepositoryProvider).signOut();
-                      },
+                      onTap: () => sl<AuthRepository>().signOut(),
                     ),
                   ],
                 ),
@@ -355,8 +368,7 @@ class _SettingsSection extends StatelessWidget {
               return Column(
                 children: [
                   items[i],
-                  if (i < items.length - 1)
-                    const Divider(height: 1, indent: 52),
+                  if (i < items.length - 1) const Divider(height: 1, indent: 52),
                 ],
               );
             }),
@@ -406,7 +418,7 @@ class _SettingsRow extends StatelessWidget {
                   ),
                 ),
               ),
-              Icon(
+              const Icon(
                 Icons.chevron_right_rounded,
                 size: 18,
                 color: AppColors.textMuted,

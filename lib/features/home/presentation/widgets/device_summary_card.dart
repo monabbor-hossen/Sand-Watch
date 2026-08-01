@@ -1,27 +1,45 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_radius.dart';
 import '../../../../app/theme/app_spacing.dart';
 import '../../../devices/domain/entities/device_models.dart';
-import '../../../devices/presentation/providers/device_providers.dart';
+import '../../../devices/domain/repositories/device_repository.dart';
+import '../../../devices/presentation/cubit/device_telemetry_cubit.dart';
 import '../../../devices/presentation/widgets/device_connection_badge.dart';
+import '../../../../app/service_locator.dart';
 
 /// A compact device card shown on the home dashboard.
 ///
-/// Reads per-device telemetry and connection state independently via
-/// family providers — changing one card never rebuilds others.
-class DeviceSummaryCard extends ConsumerWidget {
+/// Wraps itself in a [BlocProvider<DeviceTelemetryCubit>] so each card owns
+/// its own telemetry stream. This mirrors [StreamProvider.family] isolation:
+/// changing one card's state never triggers a rebuild on another card.
+class DeviceSummaryCard extends StatelessWidget {
   const DeviceSummaryCard({required this.device, super.key});
 
   final HourglassDevice device;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final telemetryAsync = ref.watch(deviceTelemetryProvider(device.id));
-    final textTheme = Theme.of(context).textTheme;
+  Widget build(BuildContext context) {
+    return BlocProvider<DeviceTelemetryCubit>(
+      create: (_) => DeviceTelemetryCubit(
+        deviceId: device.id,
+        deviceRepository: sl<DeviceRepository>(),
+      ),
+      child: _DeviceSummaryCardBody(device: device),
+    );
+  }
+}
 
+class _DeviceSummaryCardBody extends StatelessWidget {
+  const _DeviceSummaryCardBody({required this.device});
+
+  final HourglassDevice device;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     final isOffline = device.preferredTransport == DeviceTransport.none;
 
     return DecoratedBox(
@@ -31,9 +49,9 @@ class DeviceSummaryCard extends ConsumerWidget {
         border: Border.all(
           color: isOffline
               ? AppColors.glassBorder
-              : _transportColor(
-                  device.preferredTransport,
-                ).withValues(alpha: 0.35),
+              : _transportColor(device.preferredTransport).withValues(
+                  alpha: 0.35,
+                ),
         ),
         boxShadow: isOffline
             ? null
@@ -85,10 +103,13 @@ class DeviceSummaryCard extends ConsumerWidget {
             const SizedBox(height: AppSpacing.medium),
 
             // ── Bottom row: timer + sensors ────────────────────────────
-            telemetryAsync.when(
-              data: (telemetry) => _TelemetryRow(telemetry: telemetry),
-              loading: () => _TelemetryLoading(),
-              error: (_, _) => _TelemetryError(),
+            BlocBuilder<DeviceTelemetryCubit, DeviceTelemetryState>(
+              builder: (context, state) => switch (state) {
+                DeviceTelemetryLoaded(:final telemetry) =>
+                  _TelemetryRow(telemetry: telemetry),
+                DeviceTelemetryError() => _TelemetryError(),
+                DeviceTelemetryInitial() => _TelemetryLoading(),
+              },
             ),
           ],
         ),

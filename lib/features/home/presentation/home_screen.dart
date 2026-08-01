@@ -1,21 +1,41 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../app/service_locator.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_radius.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../features/devices/domain/entities/device_models.dart';
-import '../../../features/devices/presentation/providers/device_providers.dart';
+import '../../../features/devices/domain/repositories/device_repository.dart';
+import '../../../features/devices/presentation/cubit/device_list_cubit.dart';
+import '../../authentication/presentation/cubit/auth_cubit.dart';
 import 'widgets/device_summary_card.dart';
 import 'widgets/offline_banner.dart';
 
 /// Main home tab — greeting, device summary, and scrollable device cards.
-class HomeScreen extends ConsumerWidget {
+///
+/// Provides its own [DeviceListCubit] so the cubit's lifetime matches the
+/// screen and is cleanly disposed when the tab is deactivated.
+class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final devicesAsync = ref.watch(deviceListProvider);
+  Widget build(BuildContext context) {
+    return BlocProvider<DeviceListCubit>(
+      create: (ctx) => DeviceListCubit(
+        deviceRepository: sl<DeviceRepository>(),
+        authCubit: ctx.read<AuthCubit>(),
+      ),
+      child: const _HomeScreenBody(),
+    );
+  }
+}
+
+class _HomeScreenBody extends StatelessWidget {
+  const _HomeScreenBody();
+
+  @override
+  Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final now = TimeOfDay.now();
     final greeting = _greeting(now.hour);
@@ -58,57 +78,72 @@ class HomeScreen extends ConsumerWidget {
             ),
           ),
 
-          // ── Offline banner ───────────────────────────────────────────────
-          devicesAsync.when(
-            data: (devices) {
-              final offlineDevices = devices
-                  .where((d) => d.preferredTransport == DeviceTransport.none)
-                  .toList();
-              if (offlineDevices.isEmpty) {
-                return const SliverToBoxAdapter(child: SizedBox.shrink());
-              }
-              return SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.large,
+          // ── Offline banner + quick stats + device cards ──────────────────
+          BlocBuilder<DeviceListCubit, DeviceListState>(
+            builder: (context, state) {
+              return switch (state) {
+                DeviceListLoaded(:final devices) =>
+                  _buildLoadedContent(devices),
+                DeviceListLoading() || DeviceListInitial() =>
+                  _buildShimmerContent(),
+                DeviceListError(:final message) => SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.large),
+                    child: _ErrorCard(message: message),
                   ),
-                  child: OfflineBanner(offlineCount: offlineDevices.length),
                 ),
-              );
+              };
             },
-            loading: () => const SliverToBoxAdapter(child: SizedBox.shrink()),
-            error: (_, _) => const SliverToBoxAdapter(child: SizedBox.shrink()),
           ),
 
-          // ── Quick stats bar ──────────────────────────────────────────────
-          devicesAsync.when(
-            data: (devices) => SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.large,
-                  AppSpacing.large,
-                  AppSpacing.large,
-                  AppSpacing.small,
-                ),
-                child: _QuickStatsBar(devices: devices),
-              ),
-            ),
-            loading: () => const SliverToBoxAdapter(child: _StatsShimmer()),
-            error: (_, _) => const SliverToBoxAdapter(child: SizedBox.shrink()),
-          ),
+          const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xxxl)),
+        ],
+      ),
+    );
+  }
 
-          // ── Section label ────────────────────────────────────────────────
+  Widget _buildLoadedContent(List<HourglassDevice> devices) {
+    final offlineDevices = devices
+        .where((d) => d.preferredTransport == DeviceTransport.none)
+        .toList();
+
+    return SliverMainAxisGroup(
+      slivers: [
+        // Offline banner
+        if (offlineDevices.isNotEmpty)
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.large,
-                AppSpacing.large,
-                AppSpacing.large,
-                AppSpacing.small,
-              ),
-              child: Text(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.large),
+              child: OfflineBanner(offlineCount: offlineDevices.length),
+            ),
+          ),
+
+        // Quick stats
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.large,
+              AppSpacing.large,
+              AppSpacing.large,
+              AppSpacing.small,
+            ),
+            child: _QuickStatsBar(devices: devices),
+          ),
+        ),
+
+        // Section label
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.large,
+              AppSpacing.large,
+              AppSpacing.large,
+              AppSpacing.small,
+            ),
+            child: Builder(
+              builder: (ctx) => Text(
                 'YOUR DEVICES',
-                style: textTheme.labelSmall?.copyWith(
+                style: Theme.of(ctx).textTheme.labelSmall?.copyWith(
                   color: AppColors.textMuted,
                   letterSpacing: 1.5,
                   fontWeight: FontWeight.w700,
@@ -116,49 +151,36 @@ class HomeScreen extends ConsumerWidget {
               ),
             ),
           ),
+        ),
 
-          // ── Device cards ─────────────────────────────────────────────────
-          devicesAsync.when(
-            data: (devices) {
-              if (devices.isEmpty) {
-                return const SliverToBoxAdapter(child: _EmptyDeviceState());
-              }
-              return SliverPadding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.large,
-                ),
-                sliver: SliverList.separated(
-                  itemCount: devices.length,
-                  separatorBuilder: (_, _) =>
-                      const SizedBox(height: AppSpacing.medium),
-                  itemBuilder: (context, index) =>
-                      DeviceSummaryCard(device: devices[index]),
-                ),
-              );
-            },
-            loading: () => SliverList.builder(
-              itemCount: 3,
-              itemBuilder: (_, _) => const Padding(
-                padding: EdgeInsets.fromLTRB(
-                  AppSpacing.large,
-                  0,
-                  AppSpacing.large,
-                  AppSpacing.medium,
-                ),
-                child: _CardShimmer(),
-              ),
-            ),
-            error: (error, _) => SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.large),
-                child: _ErrorCard(message: error.toString()),
-              ),
+        // Device cards or empty state
+        if (devices.isEmpty)
+          const SliverToBoxAdapter(child: _EmptyDeviceState())
+        else
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.large),
+            sliver: SliverList.separated(
+              itemCount: devices.length,
+              separatorBuilder: (_, _) =>
+                  const SizedBox(height: AppSpacing.medium),
+              itemBuilder: (_, i) => DeviceSummaryCard(device: devices[i]),
             ),
           ),
+      ],
+    );
+  }
 
-          // ── Bottom padding for navigation bar ────────────────────────────
-          const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xxxl)),
-        ],
+  Widget _buildShimmerContent() {
+    return SliverList.builder(
+      itemCount: 3,
+      itemBuilder: (_, _) => const Padding(
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.large,
+          0,
+          AppSpacing.large,
+          AppSpacing.medium,
+        ),
+        child: _CardShimmer(),
       ),
     );
   }
@@ -326,9 +348,9 @@ class _ErrorCard extends StatelessWidget {
             Expanded(
               child: Text(
                 message,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: AppColors.textSecondary,
+                ),
               ),
             ),
           ],
@@ -339,14 +361,6 @@ class _ErrorCard extends StatelessWidget {
 }
 
 // ── Shimmer placeholders ──────────────────────────────────────────────────────
-
-class _StatsShimmer extends StatelessWidget {
-  const _StatsShimmer();
-
-  @override
-  Widget build(BuildContext context) =>
-      _ShimmerBox(height: 64, borderRadius: AppRadius.large);
-}
 
 class _CardShimmer extends StatelessWidget {
   const _CardShimmer();

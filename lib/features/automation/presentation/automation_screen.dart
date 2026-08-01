@@ -1,27 +1,39 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../app/providers.dart';
+import '../../../app/service_locator.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_radius.dart';
 import '../../../app/theme/app_spacing.dart';
+import '../../authentication/presentation/cubit/auth_cubit.dart';
 import '../domain/entities/automation_models.dart';
+import '../domain/repositories/automation_repository.dart';
+import '../presentation/cubit/automation_list_cubit.dart';
 
 /// Automation tab — lists existing automations with enable/disable toggle.
-class AutomationScreen extends ConsumerWidget {
+///
+/// Provides its own [AutomationListCubit] at screen level.
+class AutomationScreen extends StatelessWidget {
   const AutomationScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final textTheme = Theme.of(context).textTheme;
-
-    final automationsAsync = ref.watch(
-      StreamProvider<List<AutomationRule>>((ref) {
-        return ref
-            .watch(automationRepositoryProvider)
-            .watchAutomations('demo-user');
-      }),
+  Widget build(BuildContext context) {
+    return BlocProvider<AutomationListCubit>(
+      create: (ctx) => AutomationListCubit(
+        automationRepository: sl<AutomationRepository>(),
+        authCubit: ctx.read<AuthCubit>(),
+      ),
+      child: const _AutomationScreenBody(),
     );
+  }
+}
+
+class _AutomationScreenBody extends StatelessWidget {
+  const _AutomationScreenBody();
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -64,14 +76,13 @@ class AutomationScreen extends ConsumerWidget {
               ),
             ),
           ),
-          automationsAsync.when(
-            data: (automations) {
-              if (automations.isEmpty) {
-                return const SliverFillRemaining(
-                  child: _AutomationEmptyState(),
-                );
-              }
-              return SliverPadding(
+
+          BlocBuilder<AutomationListCubit, AutomationListState>(
+            builder: (context, state) => switch (state) {
+              AutomationListLoaded(:final automations)
+                  when automations.isEmpty =>
+                const SliverFillRemaining(child: _AutomationEmptyState()),
+              AutomationListLoaded(:final automations) => SliverPadding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.large,
                 ),
@@ -82,14 +93,22 @@ class AutomationScreen extends ConsumerWidget {
                   itemBuilder: (_, i) =>
                       _AutomationCard(automation: automations[i]),
                 ),
-              );
+              ),
+              AutomationListLoading() || AutomationListInitial() =>
+                const SliverFillRemaining(
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+              AutomationListError(:final message) => SliverFillRemaining(
+                child: Center(
+                  child: Text(
+                    message,
+                    style: const TextStyle(color: AppColors.textMuted),
+                  ),
+                ),
+              ),
             },
-            loading: () => const SliverFillRemaining(
-              child: Center(child: CircularProgressIndicator()),
-            ),
-            error: (e, _) =>
-                SliverFillRemaining(child: Center(child: Text('$e'))),
           ),
+
           const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xxxl)),
         ],
       ),
@@ -187,7 +206,7 @@ class _AutomationCard extends StatelessWidget {
             Switch(
               value: automation.isEnabled,
               onChanged: (_) {
-                // TODO(Phase 8): toggle via automation repository
+                // TODO(Phase 8): toggle via AutomationListCubit
               },
             ),
           ],

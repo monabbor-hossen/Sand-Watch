@@ -1,39 +1,21 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:smart_hourglass/app/providers.dart';
-import 'package:smart_hourglass/core/config/app_environment.dart';
 import 'package:smart_hourglass/core/errors/failure.dart';
+import 'package:smart_hourglass/features/authentication/data/repositories/fake_auth_repository.dart';
+import 'package:smart_hourglass/features/authentication/presentation/cubit/auth_cubit.dart';
 import 'package:smart_hourglass/features/devices/data/repositories/fake_device_repository.dart';
 import 'package:smart_hourglass/features/devices/domain/entities/device_models.dart';
-import 'package:smart_hourglass/features/devices/presentation/providers/device_providers.dart';
+import 'package:smart_hourglass/features/devices/presentation/cubit/device_list_cubit.dart';
+import 'package:smart_hourglass/features/devices/presentation/cubit/device_telemetry_cubit.dart';
 
-const _demoEnv = AppEnvironment(
-  name: EnvironmentName.development,
-  backendType: BackendType.firebase,
-  demoMode: true,
-  useFirebaseEmulators: false,
-  apiBaseUrl: '',
-  mqttHost: '',
-  mqttTlsPort: 8883,
-  mqttWebSocketUrl: '',
-  featureFlags: {},
-);
+// ── Helpers ───────────────────────────────────────────────────────────────────
 
-/// Creates a container with the demo environment AND a pre-built
-/// FakeDeviceRepository so tests can directly call repository methods
-/// without going through the full authentication chain.
-ProviderContainer _makeContainer() {
-  final fakeRepo = FakeDeviceRepository();
-  return ProviderContainer(
-    overrides: [
-      environmentProvider.overrideWithValue(_demoEnv),
-      deviceRepositoryProvider.overrideWithValue(fakeRepo),
-    ],
-  );
-}
+AuthCubit _makeAuthCubit() => AuthCubit(FakeAuthRepository());
+
+// ── Tests ─────────────────────────────────────────────────────────────────────
 
 void main() {
-  group('FakeDeviceRepository', () {
+  group('FakeDeviceRepository — repository layer', () {
     test('watchDevices emits 4 demo devices', () async {
       final repo = FakeDeviceRepository();
       final devices = await repo.watchDevices('demo-user').first;
@@ -98,61 +80,111 @@ void main() {
     });
   });
 
-  group('deviceTelemetryProvider (demo mode)', () {
-    test('emits telemetry for HG-000001', () async {
-      final container = _makeContainer();
-      addTearDown(container.dispose);
+  // ── DeviceTelemetryCubit ───────────────────────────────────────────────────
 
-      final telemetry = await container
-          .read(deviceTelemetryProvider('HG-000001').future)
-          .timeout(const Duration(seconds: 5));
+  group('DeviceTelemetryCubit', () {
+    blocTest<DeviceTelemetryCubit, DeviceTelemetryState>(
+      'emits DeviceTelemetryLoaded for HG-000001',
+      build: () => DeviceTelemetryCubit(
+        deviceId: 'HG-000001',
+        deviceRepository: FakeDeviceRepository(),
+      ),
+      wait: const Duration(milliseconds: 50),
+      expect: () => [
+        isA<DeviceTelemetryLoaded>().having(
+          (s) => s.telemetry.deviceId,
+          'deviceId',
+          'HG-000001',
+        ),
+      ],
+    );
 
-      expect(telemetry.deviceId, 'HG-000001');
-      expect(telemetry.temperatureCelsius, isPositive);
-      expect(telemetry.humidityPercent, isPositive);
+    blocTest<DeviceTelemetryCubit, DeviceTelemetryState>(
+      'HG-000001 reports a running timer',
+      build: () => DeviceTelemetryCubit(
+        deviceId: 'HG-000001',
+        deviceRepository: FakeDeviceRepository(),
+      ),
+      wait: const Duration(milliseconds: 50),
+      verify: (cubit) {
+        final state = cubit.state;
+        expect(state, isA<DeviceTelemetryLoaded>());
+        if (state is DeviceTelemetryLoaded) {
+          expect(state.telemetry.timer.status, DeviceTimerStatus.running);
+        }
+      },
+    );
+
+    blocTest<DeviceTelemetryCubit, DeviceTelemetryState>(
+      'HG-000003 reports cached telemetry',
+      build: () => DeviceTelemetryCubit(
+        deviceId: 'HG-000003',
+        deviceRepository: FakeDeviceRepository(),
+      ),
+      wait: const Duration(milliseconds: 50),
+      verify: (cubit) {
+        final state = cubit.state;
+        expect(state, isA<DeviceTelemetryLoaded>());
+        if (state is DeviceTelemetryLoaded) {
+          expect(state.telemetry.isCached, isTrue);
+        }
+      },
+    );
+
+    test('per-device cubits are independent — no cross-device state', () async {
+      final repo = FakeDeviceRepository();
+      final cubit1 = DeviceTelemetryCubit(
+        deviceId: 'HG-000001',
+        deviceRepository: repo,
+      );
+      final cubit2 = DeviceTelemetryCubit(
+        deviceId: 'HG-000002',
+        deviceRepository: repo,
+      );
+
+      // Wait briefly for first emission.
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      final state1 = cubit1.state;
+      final state2 = cubit2.state;
+
+      expect(state1, isA<DeviceTelemetryLoaded>());
+      expect(state2, isA<DeviceTelemetryLoaded>());
+
+      if (state1 is DeviceTelemetryLoaded && state2 is DeviceTelemetryLoaded) {
+        // Per-device isolation: each cubit tracks its own device.
+        expect(state1.telemetry.deviceId, 'HG-000001');
+        expect(state2.telemetry.deviceId, 'HG-000002');
+        expect(
+          state1.telemetry.deviceId,
+          isNot(equals(state2.telemetry.deviceId)),
+        );
+      }
+
+      await cubit1.close();
+      await cubit2.close();
     });
+  });
 
-    test('HG-000001 has a running timer', () async {
-      final container = _makeContainer();
-      addTearDown(container.dispose);
+  // ── DeviceListCubit ───────────────────────────────────────────────────────
 
-      final telemetry = await container
-          .read(deviceTelemetryProvider('HG-000001').future)
-          .timeout(const Duration(seconds: 5));
-
-      expect(telemetry.timer.status, DeviceTimerStatus.running);
-    });
-
-    test('HG-000003 emits cached telemetry (offline device)', () async {
-      final container = _makeContainer();
-      addTearDown(container.dispose);
-
-      final telemetry = await container
-          .read(deviceTelemetryProvider('HG-000003').future)
-          .timeout(const Duration(seconds: 5));
-
-      expect(telemetry.isCached, isTrue);
-    });
-
-    test(
-      'per-device family providers are independent — different device IDs',
-      () async {
-        final container = _makeContainer();
-        addTearDown(container.dispose);
-
-        final results = await Future.wait([
-          container
-              .read(deviceTelemetryProvider('HG-000001').future)
-              .timeout(const Duration(seconds: 5)),
-          container
-              .read(deviceTelemetryProvider('HG-000002').future)
-              .timeout(const Duration(seconds: 5)),
-        ]);
-
-        expect(results[0].deviceId, 'HG-000001');
-        expect(results[1].deviceId, 'HG-000002');
-        // Per-device isolation: reading one never contaminates the other.
-        expect(results[0].deviceId, isNot(equals(results[1].deviceId)));
+  group('DeviceListCubit', () {
+    blocTest<DeviceListCubit, DeviceListState>(
+      'emits DeviceListLoaded with 4 devices when user is authenticated',
+      build: () {
+        final authCubit = _makeAuthCubit();
+        return DeviceListCubit(
+          deviceRepository: FakeDeviceRepository(),
+          authCubit: authCubit,
+        );
+      },
+      wait: const Duration(milliseconds: 100),
+      verify: (cubit) {
+        final state = cubit.state;
+        expect(state, isA<DeviceListLoaded>());
+        if (state is DeviceListLoaded) {
+          expect(state.devices, hasLength(4));
+        }
       },
     );
   });

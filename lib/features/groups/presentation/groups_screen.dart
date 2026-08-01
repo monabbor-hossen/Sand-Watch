@@ -1,26 +1,39 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../app/providers.dart';
+import '../../../app/service_locator.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_radius.dart';
 import '../../../app/theme/app_spacing.dart';
+import '../../authentication/presentation/cubit/auth_cubit.dart';
 import '../domain/entities/group_models.dart';
+import '../domain/repositories/group_repository.dart';
+import '../presentation/cubit/group_list_cubit.dart';
 
 /// Groups tab — list of device groups with create placeholder.
-class GroupsScreen extends ConsumerWidget {
+///
+/// Provides its own [GroupListCubit] at screen level.
+class GroupsScreen extends StatelessWidget {
   const GroupsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final textTheme = Theme.of(context).textTheme;
-
-    // Resolve the current user for the stream call.
-    final groupsAsync = ref.watch(
-      StreamProvider<List<DeviceGroup>>((ref) {
-        return ref.watch(groupRepositoryProvider).watchGroups('demo-user');
-      }),
+  Widget build(BuildContext context) {
+    return BlocProvider<GroupListCubit>(
+      create: (ctx) => GroupListCubit(
+        groupRepository: sl<GroupRepository>(),
+        authCubit: ctx.read<AuthCubit>(),
+      ),
+      child: const _GroupsScreenBody(),
     );
+  }
+}
+
+class _GroupsScreenBody extends StatelessWidget {
+  const _GroupsScreenBody();
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -52,12 +65,12 @@ class GroupsScreen extends ConsumerWidget {
               ),
             ),
           ),
-          groupsAsync.when(
-            data: (groups) {
-              if (groups.isEmpty) {
-                return const SliverFillRemaining(child: _GroupsEmptyState());
-              }
-              return SliverPadding(
+
+          BlocBuilder<GroupListCubit, GroupListState>(
+            builder: (context, state) => switch (state) {
+              GroupListLoaded(:final groups) when groups.isEmpty =>
+                const SliverFillRemaining(child: _GroupsEmptyState()),
+              GroupListLoaded(:final groups) => SliverPadding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.large,
                 ),
@@ -67,20 +80,22 @@ class GroupsScreen extends ConsumerWidget {
                       const SizedBox(height: AppSpacing.medium),
                   itemBuilder: (_, i) => _GroupCard(group: groups[i]),
                 ),
-              );
-            },
-            loading: () => const SliverFillRemaining(
-              child: Center(child: CircularProgressIndicator()),
-            ),
-            error: (e, _) => SliverFillRemaining(
-              child: Center(
-                child: Text(
-                  '$e',
-                  style: const TextStyle(color: AppColors.textMuted),
+              ),
+              GroupListLoading() || GroupListInitial() =>
+                const SliverFillRemaining(
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+              GroupListError(:final message) => SliverFillRemaining(
+                child: Center(
+                  child: Text(
+                    message,
+                    style: const TextStyle(color: AppColors.textMuted),
+                  ),
                 ),
               ),
-            ),
+            },
           ),
+
           const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xxxl)),
         ],
       ),
@@ -142,7 +157,10 @@ class _GroupCard extends StatelessWidget {
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted),
+            const Icon(
+              Icons.chevron_right_rounded,
+              color: AppColors.textMuted,
+            ),
           ],
         ),
       ),
