@@ -132,6 +132,7 @@ class _DeviceCardBody extends StatelessWidget {
     DeviceTransport.cloud => AppColors.cloud,
     DeviceTransport.bluetooth => AppColors.bluetooth,
     DeviceTransport.hotspot => AppColors.hotspot,
+    DeviceTransport.wifi => AppColors.homeWifi,
     DeviceTransport.none => AppColors.statusOffline,
   };
 }
@@ -152,13 +153,17 @@ class _TransportIcon extends StatelessWidget {
         AppColors.bluetooth,
       ),
       DeviceTransport.hotspot => (
-        Icons.wifi_tethering_rounded,
-        AppColors.hotspot,
-      ),
+          Icons.wifi_tethering_rounded,
+          AppColors.hotspot,
+        ),
+      DeviceTransport.wifi => (
+          Icons.wifi_rounded,
+          AppColors.homeWifi,
+        ),
       DeviceTransport.none => (
-        Icons.cloud_off_rounded,
-        AppColors.statusOffline,
-      ),
+          Icons.cloud_off_rounded,
+          AppColors.textSecondary,
+        ),
     };
 
     return DecoratedBox(

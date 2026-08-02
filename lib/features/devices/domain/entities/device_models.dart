@@ -1,4 +1,4 @@
-enum DeviceTransport { cloud, bluetooth, hotspot, none }
+enum DeviceTransport { cloud, bluetooth, hotspot, wifi, none }
 
 enum DeviceConnectionStatus {
   disconnected,
@@ -92,6 +92,20 @@ class DeviceTimerState {
   final Duration configuredDuration;
   final Duration remaining;
   final DateTime? expectedCompletionAt;
+
+  DeviceTimerState copyWith({
+    DeviceTimerStatus? status,
+    Duration? configuredDuration,
+    Duration? remaining,
+    DateTime? expectedCompletionAt,
+  }) {
+    return DeviceTimerState(
+      status: status ?? this.status,
+      configuredDuration: configuredDuration ?? this.configuredDuration,
+      remaining: remaining ?? this.remaining,
+      expectedCompletionAt: expectedCompletionAt ?? this.expectedCompletionAt,
+    );
+  }
 }
 
 class DeviceTelemetry {

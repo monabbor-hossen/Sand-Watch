@@ -29,13 +29,11 @@ class PersistentAlarmRepository implements AlarmRepository {
     final tuneId = 'tune_${DateTime.now().millisecondsSinceEpoch}';
     final tune = AlarmTune(
       id: tuneId,
-      ownerId: userId,
       name: tuneName,
-      originalFileName: localFilePath.split('/').last,
-      durationSeconds: 30,
-      fileSizeBytes: 153600,
-      isActive: true,
-      createdAt: DateTime.now(),
+      duration: const Duration(seconds: 30),
+      isCustom: true,
+      sourcePath: localFilePath,
+      uploadedAt: DateTime.now(),
     );
     final list = _tunes.putIfAbsent(userId, () => []);
     list.add(tune);
@@ -45,23 +43,16 @@ class PersistentAlarmRepository implements AlarmRepository {
       final taskId = 'task_${tuneId}_$deviceId';
       yield AlarmUploadTask(
         taskId: taskId,
-        alarmTuneId: tuneId,
         deviceId: deviceId,
-        deviceName: deviceId,
-        status: AlarmUploadStatus.uploading,
-        startedAt: DateTime.now(),
-        progressPercent: 50,
+        state: UploadTaskState.transferring,
+        progress: 0.5,
       );
       await Future<void>.delayed(const Duration(milliseconds: 200));
       yield AlarmUploadTask(
         taskId: taskId,
-        alarmTuneId: tuneId,
         deviceId: deviceId,
-        deviceName: deviceId,
-        status: AlarmUploadStatus.completed,
-        startedAt: DateTime.now(),
-        progressPercent: 100,
-        completedAt: DateTime.now(),
+        state: UploadTaskState.completed,
+        progress: 1.0,
       );
     }
   }

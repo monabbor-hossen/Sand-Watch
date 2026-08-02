@@ -42,4 +42,7 @@ abstract interface class DeviceRepository {
     required String deviceId,
     String? roomName,
   });
+
+  /// Apply a command to update the simulated state of the device.
+  void applyCommand(String deviceId, dynamic command);
 }

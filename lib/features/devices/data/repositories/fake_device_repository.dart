@@ -223,4 +223,9 @@ class FakeDeviceRepository implements DeviceRepository {
     );
     return const Success(null);
   }
+
+  @override
+  void applyCommand(String deviceId, dynamic command) {
+    // Fake implementation doesn't manage active timer state
+  }
 }

@@ -77,6 +77,7 @@ class PersistentDeviceConnectionManager implements DeviceConnectionManager {
     DeviceCommand command,
   ) async {
     await Future<void>.delayed(const Duration(milliseconds: 200));
+    _deviceRepository.applyCommand(deviceId, command);
     return CommandResult(
       acknowledgement: DeviceCommandAcknowledgement(
         protocolVersion: 1,

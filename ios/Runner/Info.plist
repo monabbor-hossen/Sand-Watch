@@ -66,5 +66,13 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>The app needs Bluetooth to connect to and configure the Hourglass device.</string>
+	<key>NSBluetoothPeripheralUsageDescription</key>
+	<string>The app needs Bluetooth to connect to and configure the Hourglass device.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>The app requires Location permission to discover nearby Bluetooth devices.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>The app needs to access your local network to connect to the Hourglass device via WiFi.</string>
 </dict>
 </plist>

@@ -56,15 +56,20 @@ class DeviceConnectionBadge extends StatelessWidget {
         Icons.bluetooth_rounded,
       ),
       DeviceTransport.hotspot => (
-        'Hotspot',
-        AppColors.hotspot,
-        Icons.wifi_tethering_rounded,
-      ),
+          'Hotspot',
+          AppColors.hotspot,
+          Icons.wifi_tethering_rounded,
+        ),
+      DeviceTransport.wifi => (
+          'Wi-Fi',
+          AppColors.homeWifi,
+          Icons.wifi_rounded,
+        ),
       DeviceTransport.none => (
-        'Offline',
-        AppColors.statusOffline,
-        Icons.cloud_off_rounded,
-      ),
+          'Offline',
+          AppColors.statusOffline,
+          Icons.cloud_off_rounded,
+        ),
     };
   }
 }

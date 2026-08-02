@@ -139,6 +139,7 @@ class _DeviceSummaryCardBody extends StatelessWidget {
       DeviceTransport.cloud => AppColors.cloud,
       DeviceTransport.bluetooth => AppColors.bluetooth,
       DeviceTransport.hotspot => AppColors.hotspot,
+      DeviceTransport.wifi => AppColors.homeWifi,
       DeviceTransport.none => AppColors.statusOffline,
     };
   }

@@ -1,98 +1,88 @@
-/// Domain models for alarm tunes.
-library;
+import 'package:equatable/equatable.dart';
 
-// ── Upload status ─────────────────────────────────────────────────────────────
-
-enum AlarmUploadStatus {
-  selecting,
-  validating,
-  trimming,
-  processing,
-  uploading,
-  waitingForDevice,
-  deviceDownloading,
-  savingToFlash,
-  verifying,
-  completed,
-  failed,
-  cancelled,
-}
-
-// ── Alarm tune ────────────────────────────────────────────────────────────────
-
-class AlarmTune {
+class AlarmTune extends Equatable {
   const AlarmTune({
     required this.id,
-    required this.ownerId,
     required this.name,
-    required this.originalFileName,
-    required this.durationSeconds,
-    required this.fileSizeBytes,
-    required this.isActive,
-    required this.createdAt,
-    this.processedStoragePath,
-    this.sourceStoragePath,
-    this.checksum,
+    required this.duration,
+    required this.isCustom,
+    this.sourcePath,
+    this.uploadedAt,
   });
 
   final String id;
-  final String ownerId;
   final String name;
-  final String originalFileName;
-  final int durationSeconds;
-  final int fileSizeBytes;
+  final Duration duration;
+  
+  /// True if uploaded by the user. False if it's a built-in firmware alarm.
+  final bool isCustom;
+  
+  /// The local path or URL to preview the file. Null if it's only on the device.
+  final String? sourcePath;
+  
+  final DateTime? uploadedAt;
 
-  /// Whether this tune is currently active on at least one device.
-  final bool isActive;
-  final DateTime createdAt;
-
-  /// Firebase Storage or object-storage path for the processed MP3.
-  final String? processedStoragePath;
-
-  /// Firebase Storage or object-storage path for the original source file.
-  final String? sourceStoragePath;
-
-  /// SHA-256 hex of the processed file for device-side verification.
-  final String? checksum;
-
-  /// Human-readable file size (e.g. "142 KB").
-  String get formattedSize {
-    if (fileSizeBytes < 1024) return '$fileSizeBytes B';
-    final kb = fileSizeBytes / 1024;
-    if (kb < 1024) return '${kb.toStringAsFixed(0)} KB';
-    return '${(kb / 1024).toStringAsFixed(1)} MB';
-  }
+  @override
+  List<Object?> get props => [id, name, duration, isCustom, sourcePath, uploadedAt];
 }
 
-// ── Per-device upload task ────────────────────────────────────────────────────
+enum UploadTaskState {
+  picking,
+  trimming,
+  processing,
+  transferring,
+  verifying,
+  completed,
+  failed
+}
 
-class AlarmUploadTask {
+class AlarmUploadTask extends Equatable {
   const AlarmUploadTask({
     required this.taskId,
-    required this.alarmTuneId,
     required this.deviceId,
-    required this.deviceName,
-    required this.status,
-    required this.startedAt,
-    this.progressPercent,
+    required this.state,
+    this.sourceFilePath,
+    this.processedFilePath,
     this.errorMessage,
-    this.completedAt,
+    this.progress = 0.0,
   });
 
   final String taskId;
-  final String alarmTuneId;
   final String deviceId;
-  final String deviceName;
-  final AlarmUploadStatus status;
-  final DateTime startedAt;
-  final int? progressPercent;
+  final UploadTaskState state;
+  final String? sourceFilePath;
+  final String? processedFilePath;
   final String? errorMessage;
-  final DateTime? completedAt;
+  
+  /// Progress from 0.0 to 1.0 (used mainly during 'transferring' phase)
+  final double progress;
 
-  bool get isTerminal =>
-      status == AlarmUploadStatus.completed ||
-      status == AlarmUploadStatus.failed ||
-      status == AlarmUploadStatus.cancelled;
+  AlarmUploadTask copyWith({
+    UploadTaskState? state,
+    String? sourceFilePath,
+    String? processedFilePath,
+    String? errorMessage,
+    double? progress,
+  }) {
+    return AlarmUploadTask(
+      taskId: taskId,
+      deviceId: deviceId,
+      state: state ?? this.state,
+      sourceFilePath: sourceFilePath ?? this.sourceFilePath,
+      processedFilePath: processedFilePath ?? this.processedFilePath,
+      errorMessage: errorMessage ?? this.errorMessage,
+      progress: progress ?? this.progress,
+    );
+  }
 
-  bool get isInProgress => !isTerminal;
+  @override
+  List<Object?> get props => [
+        taskId,
+        deviceId,
+        state,
+        sourceFilePath,
+        processedFilePath,
+        errorMessage,
+        progress,
+      ];
 }

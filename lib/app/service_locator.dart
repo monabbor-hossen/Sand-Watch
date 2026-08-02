@@ -1,8 +1,12 @@
 import 'package:get_it/get_it.dart';
 
 import '../core/config/app_environment.dart';
+import '../core/presentation/cubits/network_cubit.dart';
+import '../core/services/connectivity/connectivity_service.dart';
 import '../features/alarm/data/persistent_alarm_repository.dart';
 import '../features/alarm/domain/repositories/alarm_repository.dart';
+import '../features/alarm/domain/services/audio_processing_service.dart';
+import '../features/alarm/presentation/cubit/alarm_library_cubit.dart';
 import '../features/authentication/data/repositories/persistent_auth_repository.dart';
 import '../features/authentication/domain/repositories/auth_repository.dart';
 import '../features/automation/data/persistent_automation_repository.dart';
@@ -17,8 +21,10 @@ import '../features/notifications/data/persistent_notification_repository.dart';
 import '../features/notifications/domain/repositories/notification_repository.dart';
 import '../features/scenes/data/persistent_scene_repository.dart';
 import '../features/scenes/domain/repositories/scene_repository.dart';
+import '../infrastructure/transport/bluetooth/ble_connection_manager.dart';
 import '../infrastructure/transport/connection_manager/device_connection_manager.dart';
-import '../infrastructure/transport/connection_manager/persistent_device_connection_manager.dart';
+import '../infrastructure/transport/connection_manager/hybrid_connection_manager.dart';
+import '../infrastructure/transport/wifi/wifi_connection_manager.dart';
 
 /// Global [GetIt] instance — access repositories anywhere via [sl<T>()].
 ///
@@ -43,7 +49,10 @@ void setupServiceLocator(AppEnvironment env) {
 
   // ── Connection manager ────────────────────────────────────────────────────
   sl.registerSingleton<DeviceConnectionManager>(
-    PersistentDeviceConnectionManager(sl<DeviceRepository>()),
+    HybridConnectionManager(
+      bleManager: BleConnectionManager(),
+      wifiManager: WifiConnectionManager(),
+    ),
   );
 
   // ── Groups ────────────────────────────────────────────────────────────────
@@ -63,4 +72,11 @@ void setupServiceLocator(AppEnvironment env) {
 
   // ── Notifications ─────────────────────────────────────────────────────────
   sl.registerSingleton<NotificationRepository>(PersistentNotificationRepository());
+
+  // ── Services ───────────────────────────────────────────────────────────────
+  sl.registerSingleton<AudioProcessingService>(MockAudioProcessingService());
+  sl.registerSingleton<AlarmLibraryCubit>(AlarmLibraryCubit());
+  
+  sl.registerSingleton<ConnectivityService>(ConnectivityService());
+  sl.registerSingleton<NetworkCubit>(NetworkCubit(sl<ConnectivityService>()));
 }

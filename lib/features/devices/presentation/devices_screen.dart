@@ -6,6 +6,7 @@ import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_radius.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../authentication/presentation/cubit/auth_cubit.dart';
+import '../../device_setup/presentation/screens/provisioning_screen.dart';
 import '../domain/entities/device_models.dart';
 import '../domain/repositories/device_repository.dart';
 import '../presentation/cubit/device_list_cubit.dart';
@@ -227,6 +228,7 @@ class _DevicesScreenContentState extends State<_DevicesScreenContent> {
     DeviceTransport.cloud => 'Cloud',
     DeviceTransport.bluetooth => 'BLE',
     DeviceTransport.hotspot => 'Hotspot',
+    DeviceTransport.wifi => 'Wi-Fi',
     DeviceTransport.none => 'Offline',
   };
 }
@@ -273,109 +275,10 @@ class _AddDeviceButton extends StatelessWidget {
   }
 
   void _showAddDeviceSheet(BuildContext context) {
-    final nameCtrl = TextEditingController();
-    final roomCtrl = TextEditingController();
-    final codeCtrl = TextEditingController(text: 'CLAIM-HG-888');
-
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.backgroundElevated,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.large)),
-      ),
-      builder: (sheetContext) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          AppSpacing.large,
-          AppSpacing.large,
-          AppSpacing.large,
-          MediaQuery.of(sheetContext).viewInsets.bottom + AppSpacing.large,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Claim New Hourglass',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                color: AppColors.textPrimary,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.medium),
-            TextField(
-              controller: codeCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Claim Code / Serial',
-                hintText: 'e.g. CLAIM-HG-101',
-              ),
-            ),
-            const SizedBox(height: AppSpacing.medium),
-            TextField(
-              controller: nameCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Device Name',
-                hintText: 'e.g. Office Hourglass',
-              ),
-            ),
-            const SizedBox(height: AppSpacing.medium),
-            TextField(
-              controller: roomCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Room (Optional)',
-                hintText: 'e.g. Study Room',
-              ),
-            ),
-            const SizedBox(height: AppSpacing.large),
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.black,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.medium),
-                  ),
-                ),
-                onPressed: () async {
-                  final code = codeCtrl.text.trim();
-                  final name = nameCtrl.text.trim();
-                  final room = roomCtrl.text.trim();
-
-                  if (code.isEmpty) return;
-
-                  final repo = sl<DeviceRepository>();
-                  final authCubit = context.read<AuthCubit>();
-                  final userId = authCubit.state is AuthAuthenticated
-                      ? (authCubit.state as AuthAuthenticated).user.id
-                      : 'guest_local_user';
-
-                  await repo.addDevice(
-                    userId: userId,
-                    claimCode: code,
-                    name: name.isEmpty ? 'Hourglass $code' : name,
-                    roomName: room.isEmpty ? null : room,
-                  );
-
-                  if (context.mounted) {
-                    Navigator.pop(sheetContext);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Device added successfully!'),
-                        backgroundColor: AppColors.statusOnline,
-                      ),
-                    );
-                  }
-                },
-                child: const Text(
-                  'Claim Device',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-              ),
-            ),
-          ],
-        ),
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => const ProvisioningScreen(),
+        fullscreenDialog: true,
       ),
     );
   }

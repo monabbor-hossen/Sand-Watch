@@ -4,7 +4,7 @@
 /// when [AppEnvironment.demoMode] is true.
 library;
 
-export '../../features/alarm/data/fake_alarm_repository.dart';
+
 export '../../features/authentication/data/repositories/fake_auth_repository.dart';
 export '../../features/automation/data/fake_automation_repository.dart';
 export '../../features/devices/data/repositories/fake_device_repository.dart';

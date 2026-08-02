@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/errors/failure.dart';
 import '../../../../core/result/result.dart';
+import '../../../device_control/domain/entities/device_command.dart';
 import '../../domain/entities/device_models.dart';
 import '../../domain/repositories/device_repository.dart';
 
@@ -22,6 +23,7 @@ class PersistentDeviceRepository implements DeviceRepository {
 
   final Map<String, List<HourglassDevice>> _userDevices = {};
   final Map<String, StreamController<List<HourglassDevice>>> _userControllers = {};
+  final Map<String, DeviceTimerState> _timerStates = {};
 
   Future<void> _loadDevices() async {
     try {
@@ -79,10 +81,12 @@ class PersistentDeviceRepository implements DeviceRepository {
     late StreamController<DeviceTelemetry> controller;
     controller = StreamController<DeviceTelemetry>(
       onListen: () {
-        controller.add(_buildTelemetry(deviceId, tick++));
-        timer = Timer.periodic(const Duration(seconds: 2), (_) {
+        controller.add(_buildTelemetry(deviceId, tick));
+        timer = Timer.periodic(const Duration(seconds: 1), (_) {
           if (!controller.isClosed) {
-            controller.add(_buildTelemetry(deviceId, tick++));
+            tick++;
+            _updateTimerState(deviceId);
+            controller.add(_buildTelemetry(deviceId, tick));
           }
         });
       },
@@ -95,19 +99,40 @@ class PersistentDeviceRepository implements DeviceRepository {
     return controller.stream;
   }
 
+  void _updateTimerState(String deviceId) {
+    final state = _timerStates[deviceId];
+    if (state != null && state.status == DeviceTimerStatus.running) {
+      if (state.remaining.inSeconds > 0) {
+        _timerStates[deviceId] = state.copyWith(
+          remaining: state.remaining - const Duration(seconds: 1),
+        );
+      } else {
+        _timerStates[deviceId] = state.copyWith(
+          status: DeviceTimerStatus.completed,
+          remaining: Duration.zero,
+        );
+      }
+    }
+  }
+
   DeviceTelemetry _buildTelemetry(String deviceId, int t) {
+    final timerState = _timerStates.putIfAbsent(
+      deviceId,
+      () => DeviceTimerState(
+        status: DeviceTimerStatus.idle,
+        configuredDuration: const Duration(minutes: 10),
+        remaining: const Duration(minutes: 10),
+        expectedCompletionAt: null,
+      ),
+    );
+
     return DeviceTelemetry(
       deviceId: deviceId,
       temperatureCelsius: 23.4 + ((t % 5) * 0.1),
       humidityPercent: 48.0 + (t % 3),
       orientation: 'Upright',
       signalStrength: -52 - (t % 4),
-      timer: DeviceTimerState(
-        status: DeviceTimerStatus.idle,
-        configuredDuration: const Duration(minutes: 10),
-        remaining: const Duration(minutes: 10),
-        expectedCompletionAt: null,
-      ),
+      timer: timerState,
       measuredAt: DateTime.now(),
       isCached: false,
     );
@@ -308,4 +333,52 @@ class PersistentDeviceRepository implements DeviceRepository {
         isClaimed: json['isClaimed'] as bool? ?? true,
         isArchived: json['isArchived'] as bool? ?? false,
       );
+
+  @override
+  void applyCommand(String deviceId, dynamic command) {
+    if (command is! DeviceCommand) return;
+    
+    final currentState = _timerStates[deviceId] ?? DeviceTimerState(
+      status: DeviceTimerStatus.idle,
+      configuredDuration: const Duration(minutes: 10),
+      remaining: const Duration(minutes: 10),
+    );
+
+    if (command is StartTimerCommand) {
+      _timerStates[deviceId] = currentState.copyWith(
+        status: DeviceTimerStatus.running,
+        expectedCompletionAt: DateTime.now().add(currentState.remaining),
+      );
+    } else if (command is PauseTimerCommand) {
+      _timerStates[deviceId] = currentState.copyWith(
+        status: DeviceTimerStatus.paused,
+        expectedCompletionAt: null,
+      );
+    } else if (command is ResumeTimerCommand) {
+      _timerStates[deviceId] = currentState.copyWith(
+        status: DeviceTimerStatus.running,
+        expectedCompletionAt: DateTime.now().add(currentState.remaining),
+      );
+    } else if (command is ResetTimerCommand) {
+      _timerStates[deviceId] = currentState.copyWith(
+        status: DeviceTimerStatus.idle,
+        remaining: currentState.configuredDuration,
+        expectedCompletionAt: null,
+      );
+    } else if (command is AddTimeCommand) {
+      _timerStates[deviceId] = currentState.copyWith(
+        remaining: currentState.remaining + command.additionalDuration,
+        expectedCompletionAt: currentState.status == DeviceTimerStatus.running 
+            ? DateTime.now().add(currentState.remaining + command.additionalDuration)
+            : null,
+      );
+    } else if (command is SetTimerCommand) {
+      _timerStates[deviceId] = currentState.copyWith(
+        configuredDuration: command.duration,
+        remaining: command.duration,
+        status: command.autoStart ? DeviceTimerStatus.running : DeviceTimerStatus.idle,
+        expectedCompletionAt: command.autoStart ? DateTime.now().add(command.duration) : null,
+      );
+    }
+  }
 }
